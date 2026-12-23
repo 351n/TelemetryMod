@@ -1,6 +1,6 @@
 {
   "name": "telemetry-mod",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "title": "Telemetry Mod",
   "author": "Kamil Szydłowski",
   "description": "Runtime-only telemetry mod with independently configurable JSONL, localhost UDP, and RCON export outputs.",

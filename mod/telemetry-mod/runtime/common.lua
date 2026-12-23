@@ -12,7 +12,18 @@ function M.escape_json_string(value)
   s = s:gsub('"', '\\"')
   s = s:gsub("\n", "\\n")
   s = s:gsub("\r", "\\r")
+  s = s:gsub("%c", function(char) return string.format("\\u%04x", char:byte()) end)
   return s
+end
+
+--- Text of a value from another mod: game objects by their name, nil for everything without a useful text.
+function M.text_of(value)
+  local kind = type(value)
+  if kind == "string" then return value ~= "" and value or nil end
+  if kind == "number" or kind == "boolean" then return tostring(value) end
+  if kind ~= "userdata" then return nil end
+  local ok, name = pcall(function() return value.valid and value.name end)
+  return ok and type(name) == "string" and name or nil
 end
 
 function M.is_localised(value)

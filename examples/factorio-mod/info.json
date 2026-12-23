@@ -1,0 +1,9 @@
+{
+  "name": "telemetry-example",
+  "version": "1.0.0",
+  "title": "Telemetry Mod Integration Example",
+  "author": "TelemetryMod",
+  "description": "Shows the two ways to send events of your mod through Telemetry Mod. Works without Telemetry Mod too.",
+  "factorio_version": "2.1",
+  "dependencies": ["base >= 2.1.0", "(?) telemetry-mod >= 0.4.0"]
+}

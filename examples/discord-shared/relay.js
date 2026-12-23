@@ -581,7 +581,9 @@ async function handleEvent(obj) {
         const surface = (obj.surface && String(obj.surface).trim()) ? String(obj.surface).trim() : '';
         const surfaceSuffix = surface ? ` [${surface}]` : '';
         notify(`${EVENT_EMOJI.notify} [${source}] ${message}${surfaceSuffix}`, severity, { type: 'notify', source, severity });
-      }
+      },
+      // Structured data of other mods for programs, not a message for people.
+      custom: () => {}
     };
 
     if (handlers[t]) {

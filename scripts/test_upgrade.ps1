@@ -55,11 +55,11 @@ try {
   $upgrade = Start-Process -FilePath $FactorioExe -ArgumentList @('--config', "`"$config`"", '--mod-directory', "`"$newMods`"", '--benchmark', "`"$save`"", '--benchmark-ticks', '1') -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput (Join-Path $testRoot 'upgrade.log') -RedirectStandardError (Join-Path $testRoot 'upgrade-error.log')
   if ($upgrade.ExitCode -ne 0) { throw 'The legacy save failed to load with the current mod.' }
   $log = Get-Content -Raw -LiteralPath (Join-Path $testRoot 'factorio-current.log')
-  if ($log -notmatch 'Factorio 2\.1\.24' -or $log -notmatch 'telemetry-mod 0\.3\.0' -or $log -notmatch 'Checksum for script __telemetry-mod__/control.lua') { throw 'Unexpected runtime or upgraded mod did not load.' }
+  if ($log -notmatch 'Factorio 2\.1\.\d+' -or $log -notmatch 'telemetry-mod \d+\.\d+\.\d+' -or $log -notmatch 'Checksum for script __telemetry-mod__/control.lua') { throw 'Unexpected runtime or upgraded mod did not load.' }
   if ($log -notmatch 'Map version 2\.0\.') { throw 'The supplied save was not created with Factorio 2.0.' }
   if ($ExpectedSource -and $log -notmatch 'TELEMETRY_LEGACY_STATE_PASS') { throw 'Legacy telemetry buffer was not verified.' }
   $passed = $true
-  Write-Host 'Factorio 2.0 save loaded successfully with TelemetryMod 0.3.0 on Factorio 2.1.24.'
+  Write-Host 'Factorio 2.0 save loaded successfully with the current TelemetryMod.'
   if ($ExpectedSource) { Write-Host "Verified retained legacy telemetry source: $ExpectedSource" }
 } finally {
   if ($passed -and (Test-Path -LiteralPath $testRoot)) {

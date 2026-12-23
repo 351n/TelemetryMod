@@ -67,6 +67,8 @@ test('UDP event reaches local Discord webhook', async t => {
   const relay = await run('udp', tmp);
   const client = dgram.createSocket('udp4');
   t.after(async () => { client.close(); await relay.close(); await new Promise(resolve => server.close(resolve)); await fs.rm(tmp, { recursive: true, force: true }); });
+  const custom = { type: 'custom', tick: 1, source: 'kopernik', event: 'layout', data: {} };
+  await new Promise((resolve, reject) => client.send(Buffer.from(JSON.stringify(custom)), 37973, '127.0.0.1', e => e ? reject(e) : resolve()));
   await new Promise((resolve, reject) => client.send(Buffer.from(JSON.stringify(a)), 37973, '127.0.0.1', e => e ? reject(e) : resolve()));
   for (let i=0; i<50 && !received.length; i++) await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(received.length, 1);

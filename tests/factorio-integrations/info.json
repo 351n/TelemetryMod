@@ -1,0 +1,8 @@
+{
+  "name": "telemetry-integration-test",
+  "version": "0.1.0",
+  "title": "Telemetry Mod Integration Tests",
+  "author": "TelemetryMod test suite",
+  "factorio_version": "2.1",
+  "dependencies": ["base >= 2.1.0", "telemetry-mod", "telemetry-example", "(?) kopernik", "(?) first-of-his-name", "(?) fattorio"]
+}

@@ -67,3 +67,25 @@ test('reconnects and does not replay events received while disconnected', async 
   await sleep(60); obs.fail = false; await sleep(100);
   assert.ok(obs.attempts >= 3); assert.equal(obs.calls.length, 0);
 });
+
+test('alerts of other mods match source and event of notify and custom events', async t => {
+  const c = structuredClone(template); c.udpPort = 37974;
+  const alert = { from: 'kopernik', event: 'window-opened', scene: 'Game', source: 'Window alert', durationMs: 60 };
+  for (const bad of [{ ...alert, from: '' }, { ...alert, durationMs: 0 }]) assert.throws(() => validateConfig({ ...c, alerts: [bad] }));
+  assert.throws(() => validateConfig({ ...c, alerts: [alert, alert] }));
+  c.alerts = [alert];
+  const obs = new FakeOBS(), errors = [], client = dgram.createSocket('udp4');
+  const bridge = createBridge({ config: c, obs, log: { info() {}, error(message) { errors.push(message); } } });
+  await bridge.start(); t.after(async () => { client.close(); await bridge.stop(); });
+  await sleep(30);
+  const emit = event => send(client, c.udpPort, JSON.stringify(event));
+  await emit({ type: 'notify', source: 'other', code: 'window-opened' });
+  await emit({ type: 'custom', source: 'kopernik', event: 'layout', data: {} });
+  await sleep(30); assert.equal(obs.calls.length, 0);
+  await emit({ type: 'notify', source: 'kopernik', code: 'window-opened' });
+  await sleep(120);
+  await emit({ type: 'custom', source: 'kopernik', event: 'window-opened' });
+  await sleep(30);
+  assert.equal(obs.calls.filter(call => call.name === 'SetSceneItemEnabled').length, 3);
+  assert.deepEqual(errors, []);
+});

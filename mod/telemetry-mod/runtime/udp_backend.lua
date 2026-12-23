@@ -12,7 +12,12 @@ function M.new()
     end
 
     local sent, err = pcall(function()
-      helpers.send_udp(port, data, 0)
+      -- 0 is the server, which does not exist in a single-player game: nothing would be sent there.
+      if game.is_multiplayer() then
+        helpers.send_udp(port, data, 0)
+      else
+        helpers.send_udp(port, data)
+      end
     end)
     if not sent then
       return false, err

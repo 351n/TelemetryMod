@@ -64,12 +64,11 @@ local SPEAKER_NOTIFY_INTERVAL_TICKS = DEFAULT_SPEAKER_NOTIFY_INTERVAL_SECONDS * 
 local SPEAKER_NOTIFY_COOLDOWN_TICKS = DEFAULT_SPEAKER_NOTIFY_COOLDOWN_SECONDS * 60
 local SPEAKER_NOTIFY_MAX_EVENTS_PER_POLL = DEFAULT_SPEAKER_NOTIFY_MAX_EVENTS_PER_POLL
 
--- Keep track of last registered nth_tick values so setting changes do not leave stale handlers behind.
-local LAST_AFK_INTERVAL_TICKS = AFK_INTERVAL_TICKS
-local LAST_EVOLUTION_INTERVAL_TICKS = EVOLUTION_INTERVAL_TICKS
 
 local resolve_localised_or_request -- forward declaration
+local ensure_player_telemetry_apis -- forward declaration
 local emit_external_notify -- forward declaration
+local emit_custom_event -- forward declaration
 
 local common = require("runtime.common")
 local evolution_runtime = require("runtime.evolution_thresholds")
@@ -88,6 +87,11 @@ local translation_runtime = require("runtime.translation_runtime")
 local death_telemetry_runtime = require("runtime.events.death")
 local research_telemetry_runtime = require("runtime.events.research")
 local lifecycle_runtime = require("runtime.lifecycle")
+local custom_event_runtime = require("runtime.events.custom")
+local declared_events_runtime = require("runtime.declared_events")
+
+-- Version of the remote interface. Raised only when a function changes in a way that breaks callers.
+local REMOTE_VERSION = 1
 
 local escape_json_string = common.escape_json_string
 local is_localised = common.is_localised
@@ -234,6 +238,11 @@ pcall(function()
           end
           local ok, err = emit_external_notify(payload, "remote")
           return { ok = ok, error = err }
+        end,
+        version = function() return REMOTE_VERSION end,
+        emit = function(payload)
+          local ok, err = emit_custom_event(payload)
+          return { ok = ok, error = err }
         end
       })
     end
@@ -274,9 +283,9 @@ local function ensure_telemetry_writer()
   return telemetry_writer
 end
 
-local function write_json_line(line, suppress_debug)
+local function write_json_line(line, suppress_debug, transient)
   local writer = ensure_telemetry_writer()
-  writer.record(line, suppress_debug)
+  writer.record(line, suppress_debug, transient)
 end
 
 local function ensure_notify_api()
@@ -286,6 +295,9 @@ local function ensure_notify_api()
     escape_json_string = escape_json_string,
     localised_fallback = localised_fallback,
     safe_log = safe_log,
+    request_translation = function(localised, data)
+      return ensure_player_telemetry_apis().request_notify_translation(localised, data)
+    end,
     raise_event = function(data)
       if script and script.raise_event then
         script.raise_event(TELEMETRY_NOTIFY_EVENT_ID, {
@@ -299,7 +311,8 @@ local function ensure_notify_api()
           surface = data.surface,
           category = data.category,
           code = data.code,
-          tags = data.tags
+          tags = data.tags,
+          data = data.data
         })
       end
     end
@@ -311,6 +324,8 @@ emit_external_notify = function(payload, origin)
   local api = ensure_notify_api()
   return api.emit(payload, origin)
 end
+
+emit_custom_event = custom_event_runtime.new({ write_json_line = write_json_line }).emit
 
 local function ensure_speaker_notify_api()
   if speaker_notify_api then return speaker_notify_api end
@@ -485,13 +500,14 @@ local function ensure_research_telemetry_api()
   return research_telemetry_api
 end
 
-local function ensure_player_telemetry_apis()
+ensure_player_telemetry_apis = function()
   local tr = ensure_translation_api()
   local death_api = ensure_death_telemetry_api()
   local research_api = ensure_research_telemetry_api()
   tr.set_handlers({
     write_death_line = death_api.write_death_telemetry_line,
     write_research_line = research_api.write_research_telemetry_line,
+    finish_notify = function(data, text) ensure_notify_api().finish(data, text) end,
     emit_threshold = function(tick, force_name, current_factor, th, direction, msg_string, msg_localised, surface_name)
       ensure_evolution_event_api().emit_threshold(
         tick,
@@ -528,6 +544,7 @@ end
 local function flush_stale_evolution_translations()
   local tr = ensure_player_telemetry_apis()
   tr.flush_stale_evolution_translations()
+  tr.flush_stale_notify_translations()
 end
 
 local function ensure_afk_event_api()
@@ -620,6 +637,20 @@ local function baseline_observed_evolution(trigger_name)
   ensure_evolution_event_api().baseline_observed_evolution(trigger_name)
 end
 
+-- Factorio keeps one handler per interval, so polls with equal intervals must share it.
+local function register_polls()
+  script.on_nth_tick(nil)
+  if EVOLUTION_ENABLED and EVOLUTION_INTERVAL_TICKS == AFK_INTERVAL_TICKS then
+    script.on_nth_tick(AFK_INTERVAL_TICKS, function(event)
+      afk_poll(event)
+      evolution_poll(event)
+    end)
+    return
+  end
+  script.on_nth_tick(AFK_INTERVAL_TICKS, afk_poll)
+  if EVOLUTION_ENABLED then script.on_nth_tick(EVOLUTION_INTERVAL_TICKS, evolution_poll) end
+end
+
 local apply_settings -- forward declaration
 
 -- Read runtime-global settings (if available) and apply them at runtime.
@@ -640,12 +671,7 @@ apply_settings = function()
 
   -- AFK polling interval
   local secs = tonumber(read_setting("telemetry-afk-interval-seconds", DEFAULT_AFK_INTERVAL_SECONDS)) or DEFAULT_AFK_INTERVAL_SECONDS
-  local new_afk_ticks = math.max(1, math.floor(secs)) * 60
-  if LAST_AFK_INTERVAL_TICKS and LAST_AFK_INTERVAL_TICKS ~= new_afk_ticks then
-    pcall(function() script.on_nth_tick(LAST_AFK_INTERVAL_TICKS, nil) end)
-  end
-  AFK_INTERVAL_TICKS = new_afk_ticks
-  LAST_AFK_INTERVAL_TICKS = AFK_INTERVAL_TICKS
+  AFK_INTERVAL_TICKS = math.max(1, math.floor(secs)) * 60
 
   DEBUG = read_setting("telemetry-debug", DEFAULT_DEBUG) == true
   DEBUG_AFK = read_setting("telemetry-debug-afk", DEFAULT_DEBUG_AFK) == true
@@ -656,15 +682,11 @@ apply_settings = function()
   MAX_BYTES = tonumber(read_setting("telemetry-max-bytes", DEFAULT_MAX_BYTES)) or DEFAULT_MAX_BYTES
   MAX_AGE_SECONDS = tonumber(read_setting("telemetry-max-age-seconds", DEFAULT_MAX_AGE_SECONDS)) or DEFAULT_MAX_AGE_SECONDS
 
-  -- Re-register nth tick with updated interval
-  script.on_nth_tick(AFK_INTERVAL_TICKS, afk_poll)
-
   -- Evolution telemetry + alerts
   local old_force_name = EVOLUTION_FORCE_NAME
   EVOLUTION_ENABLED = read_setting("telemetry-evolution-enabled", DEFAULT_EVOLUTION_ENABLED) == true
   local evo_secs = tonumber(read_setting("telemetry-evolution-interval-seconds", DEFAULT_EVOLUTION_INTERVAL_SECONDS)) or DEFAULT_EVOLUTION_INTERVAL_SECONDS
-  local new_evo_ticks = math.max(1, math.floor(evo_secs)) * 60
-  EVOLUTION_INTERVAL_TICKS = new_evo_ticks
+  EVOLUTION_INTERVAL_TICKS = math.max(1, math.floor(evo_secs)) * 60
   EVOLUTION_MIN_DELTA = tonumber(read_setting("telemetry-evolution-min-delta", DEFAULT_EVOLUTION_MIN_DELTA)) or DEFAULT_EVOLUTION_MIN_DELTA
   EVOLUTION_INCLUDE_DOMINANCE = read_setting("telemetry-evolution-include-dominance", DEFAULT_EVOLUTION_INCLUDE_DOMINANCE) == true
   EVOLUTION_NOTIFY_CHAT = read_setting("telemetry-evolution-notify-chat", DEFAULT_EVOLUTION_NOTIFY_CHAT) == true
@@ -683,15 +705,7 @@ apply_settings = function()
     storage.telemetry_notify_state.speakers = {}
   end
 
-  -- Avoid leaving stale nth_tick handlers behind
-  if LAST_EVOLUTION_INTERVAL_TICKS and (LAST_EVOLUTION_INTERVAL_TICKS ~= EVOLUTION_INTERVAL_TICKS or not EVOLUTION_ENABLED) then
-    pcall(function() script.on_nth_tick(LAST_EVOLUTION_INTERVAL_TICKS, nil) end)
-  end
-  LAST_EVOLUTION_INTERVAL_TICKS = EVOLUTION_INTERVAL_TICKS
-
-  if EVOLUTION_ENABLED then
-    script.on_nth_tick(EVOLUTION_INTERVAL_TICKS, evolution_poll)
-  end
+  register_polls()
 
   -- If the observed force changed, baseline the evolution state (prevents retro-trigger spam).
   if storage and (old_force_name ~= EVOLUTION_FORCE_NAME or old_surface_names_str ~= EVOLUTION_SURFACE_NAMES_STR) then
@@ -721,11 +735,18 @@ local function register_rcon_command()
 end
 
 local function is_telemetry_setting(name)
-  return string.find(name or "", "telemetry-") ~= nil
+  return string.find(name or "", "telemetry-", 1, true) == 1
 end
 
 -- Apply settings on load
 apply_settings()
+
+local declared_events = declared_events_runtime.new({
+  notify = emit_external_notify,
+  emit = emit_custom_event,
+  read_setting = read_setting,
+  warning_log = safe_warning_log
+})
 
 local function ensure_lifecycle_api()
   if lifecycle_api then return lifecycle_api end
@@ -734,8 +755,6 @@ local function ensure_lifecycle_api()
       on_player_joined = on_player_joined,
       on_player_left = on_player_left,
       on_pre_player_left = on_pre_player_left,
-      afk_poll = afk_poll,
-      evolution_poll = evolution_poll,
       on_tick = on_tick,
       on_gui_opened = on_gui_opened,
       on_gui_closed = on_gui_closed,
@@ -745,8 +764,6 @@ local function ensure_lifecycle_api()
       on_research_finished = on_research_finished,
       on_string_translated = on_string_translated
     },
-    get_afk_interval_ticks = function() return AFK_INTERVAL_TICKS end,
-    get_evolution_interval_ticks = function() return EVOLUTION_INTERVAL_TICKS end,
     ensure_runtime_state = ensure_runtime_state,
     baseline_init_evolution = function() baseline_observed_evolution("init") end,
     clear_log_file = function() return ensure_telemetry_writer().clear_jsonl_file() end,
@@ -759,4 +776,5 @@ local function ensure_lifecycle_api()
 end
 
 ensure_lifecycle_api().register()
+declared_events.register()
 register_rcon_command()

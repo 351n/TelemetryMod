@@ -108,7 +108,7 @@ end)
   if ($create.ExitCode -ne 0) { throw 'Factorio smoke-save creation failed.' }
 
   $log = Get-Content -Raw -LiteralPath (Join-Path $testRoot 'factorio-current.log')
-  if ($log -notmatch 'Factorio 2\.1\.24') { throw 'The test runtime is not Factorio 2.1.24.' }
+  if ($log -notmatch 'Factorio 2\.1\.\d+') { throw 'The test runtime is not Factorio 2.1.' }
   if ($log -notmatch 'TELEMETRY_SMOKE PASS') { throw 'Lua output smoke checks did not complete.' }
   $jsonl = Get-Content -LiteralPath (Join-Path $testRoot 'script-output\telemetry.jsonl') | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.source -eq 'smoke' }
   if ($jsonl.Count -ne 1 -or $jsonl[0].type -ne 'notify') { throw 'JSONL output contract check failed.' }
@@ -228,9 +228,9 @@ end)
   $zipGame = Start-Process -FilePath $FactorioExe -ArgumentList @('--config', "`"$zipConfig`"", '--mod-directory', "`"$zipMods`"", '--create', "`"$zipSave`"") -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput (Join-Path $zipRoot 'create.log') -RedirectStandardError (Join-Path $zipRoot 'create-error.log')
   if ($zipGame.ExitCode -ne 0) { throw 'Factorio could not create a save with the packaged ZIP.' }
   $zipLog = Get-Content -Raw -LiteralPath (Join-Path $zipRoot 'factorio-current.log')
-  if ($zipLog -notmatch 'Factorio 2\.1\.24' -or $zipLog -notmatch "telemetry-mod $([regex]::Escape($releaseInfo.version))" -or $zipLog -notmatch 'Checksum for script __telemetry-mod__/control.lua') { throw 'Factorio did not load the expected packaged mod.' }
+  if ($zipLog -notmatch 'Factorio 2\.1\.\d+' -or $zipLog -notmatch "telemetry-mod $([regex]::Escape($releaseInfo.version))" -or $zipLog -notmatch 'Checksum for script __telemetry-mod__/control.lua') { throw 'Factorio did not load the expected packaged mod.' }
   $passed = $true
-  Write-Host 'TelemetryMod Factorio 2.1.24 smoke test passed.'
+  Write-Host 'TelemetryMod Factorio 2.1 smoke test passed.'
 } finally {
   if ($receiver) { $receiver.Dispose() }
   if ($discordReceiver -and -not $discordReceiver.HasExited) { Stop-Process -Id $discordReceiver.Id -Force }

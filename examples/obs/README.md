@@ -13,6 +13,17 @@ All actions are disabled by default. Set `actions.afk.player` to the exact playe
 
 For `death` and `research`, `scene` is the name of the OBS scene containing `source`, and `durationMs` is how long the source is shown. The bridge restores its previous visibility afterward; a repeated event extends the timer. Configure distinct scene items for the two alert types. Sources may be visible already; that visibility is preserved.
 
+`alerts` shows a scene item for events of other mods, both `notify` and `custom`. `from` is the `source` of the event, `event` its `code` (`notify`) or `event` (`custom`):
+
+```json
+"alerts": [
+  { "from": "kopernik", "event": "window-opened", "scene": "Game", "source": "Window alert", "durationMs": 8000 },
+  { "from": "first-of-his-name", "event": "first-destroyed", "scene": "Game", "source": "First lost", "durationMs": 8000 }
+]
+```
+
+Every alert needs its own scene item. Events without a matching alert are ignored.
+
 The bridge reconnects to OBS but does not queue disconnected events. If OBS disconnects or the bridge stops while an alert is visible, its pending restore is cancelled; check source visibility afterward. UDP is best-effort. Avoid other software binding the same UDP port.
 
 Run `npm test` for the automated suite. With OBS running and configured, use a local UDP sender to send `{"type":"death","tick":1,"player":"PlayerName"}` to 127.0.0.1:34199 and verify the configured item appears and returns to its prior state. Repeat with `research` and use actual AFK samples for scene switching.

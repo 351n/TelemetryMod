@@ -1,10 +1,11 @@
 # telemetry-mod
 
-Lightweight, runtime-only Factorio 2.1 mod that emits one stable JSON object per telemetry event. JSONL, localhost UDP, and RCON export are independent outputs. Version 0.3.0 targets Factorio 2.1 and was tested on 2.1.24; use version 0.2.0 for Factorio 2.0.76–2.0.x.
+Lightweight, runtime-only Factorio 2.1 mod that emits one stable JSON object per telemetry event. JSONL, localhost UDP, and RCON export are independent outputs. Version 0.4.0 targets Factorio 2.1 and was tested on 2.1.28; use version 0.2.0 for Factorio 2.0.76–2.0.x.
 
 **Overview**
 - Records small telemetry events (examples: `join`, `leave`, `desync`, `afk`, `death`, `research`, `evolution`) and can expose them through JSON Lines, UDP, or RCON.
-- Provides a remote API for other runtime mods to emit `notify` telemetry lines without writing files directly.
+- Lets other mods send their own events, by a declaration in the data stage or through a remote interface: `notify` for people and `custom` with structured data for programs.
+- [Mods that send events](https://github.com/351n/TelemetryMod/blob/main/docs/for-mod-authors.md#mods-that-send-events) bring their own integration: Kopernik from 0.23.0 and First of His Name from 0.7.0.
 - Emits evolution events (`type: "evolution"`) for periodic polling and on threshold crossings; evolution events may include optional dominance information.
 - Emits `type: "desync"` on `on_pre_player_left_game` only when disconnect reason is `desync_limit_reached` (strict mode), with fields `reason` and `reason_id`.
 - Can emit `type: "notify"` telemetry from `programmable-speaker` alerts based on configured circuit signal conditions, with anti-spam protections (rising-edge trigger, per-speaker cooldown, global per-scan cap).
@@ -68,6 +69,8 @@ Any combination of the three settings is valid. If JSONL is disabled, the mod ne
 
 Remote interface (`telemetry_mod`)
 - `notify(payload)` -> emits a `type:"notify"` telemetry line and raises a runtime event for subscribers.
+- `emit(payload)` -> emits a `type:"custom"` telemetry line with structured `data`. With `transient = true` it is only sent over UDP.
+- `version()` -> returns `1`; raised only by breaking changes.
 - `get_notify_event_id()` -> returns custom event id raised for `notify` payloads.
 - Existing evolution API remains unchanged (`get_evolution_event_id`, `get_enemy_evolution`, etc.).
 
@@ -82,11 +85,14 @@ remote.call("telemetry_mod", "notify", {
 })
 ```
 
+Events can also be declared with a `mod-data` prototype, without runtime code. All fields, limits, an example mod and the mods that already send events are in the [guide for mod authors](https://github.com/351n/TelemetryMod/blob/main/docs/for-mod-authors.md).
+
 **Localization**
 - The mod includes localization files under `locale/` (`en` and `pl`). Update translations in the appropriate locale files.
 
 **Release / Mod Portal**
-- Before publishing, install Node.js 20+ dependencies with `npm ci --prefix examples`, then run `pwsh -File scripts/test_factorio.ps1` from the repository root with PowerShell 7 and Factorio 2.1.24 installed. The isolated test exercises JSONL/UDP/RCON, save/load, runtime settings, speaker APIs, local UDP-to-Discord webhook integration, and ZIP contents. Pass `-FactorioExe <path>` if Factorio is installed elsewhere.
+- Before publishing, install Node.js 20+ dependencies with `npm ci --prefix examples`, then run `pwsh -File scripts/test_factorio.ps1` from the repository root with PowerShell 7 and Factorio 2.1 installed. The isolated test exercises JSONL/UDP/RCON, save/load, runtime settings, speaker APIs, local UDP-to-Discord webhook integration, and ZIP contents. Pass `-FactorioExe <path>` if Factorio is installed elsewhere.
+- Run `pwsh -File scripts/test_integrations.ps1` for the public API, the example mod and the mods that send events; it uses local checkouts of those mods next to this repository. `-SinglePlayer` repeats it in a real single-player game with a window.
 - Run `pwsh -File scripts/test_upgrade.ps1 -LegacySave <path-to-2.0-save.zip>` to load a copy of a Factorio 2.0 save. Optionally pass `-ExpectedSource <name>` to check that an existing telemetry event is retained and visible through the RCON adapter. The original save is not modified.
 - The [repository release materials](https://github.com/351n/TelemetryMod/tree/main/mod) include portal copy and the release checklist; these are outside the distributable ZIP.
 - `pack-mod.ps1` writes `dist/telemetry-mod_<version>.zip`; the archive contains exactly one versioned mod root and excludes local saves, logs, test files, and development metadata.
@@ -112,6 +118,9 @@ remote.call("telemetry_mod", "notify", {
 - `runtime/events/afk.lua` - periodic AFK polling/output.
 - `runtime/events/evolution.lua` - evolution polling, threshold crossings and chat/event emission.
 - `runtime/events/notify.lua` - normalization and emission of `type:"notify"` telemetry.
+- `runtime/events/custom.lua` - `type:"custom"` events and the limits of `data`.
+- `runtime/json.lua` - tolerant JSON encoding of data from other mods.
+- `runtime/declared_events.lua` - events declared by `mod-data` prototypes.
 - `runtime/events/speaker_notify.lua` - programmable-speaker signal polling + anti-spam notify emission.
 - `runtime/events/speaker_gui.lua` - per-speaker mod GUI checkbox and persistence.
 - `runtime/events/death.lua` - death event enrichment and output formatting.

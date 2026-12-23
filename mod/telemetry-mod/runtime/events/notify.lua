@@ -1,5 +1,8 @@
 -- Runtime helper for normalizing and emitting telemetry notify events.
 
+local common = require("runtime.common")
+local encode_data = require("runtime.events.custom").encode_data
+
 local M = {}
 
 local VALID_NOTIFY_LEVELS = { info = true, warning = true, critical = true }
@@ -10,6 +13,8 @@ function M.new(opts)
   local localised_fallback = assert(opts.localised_fallback, "localised_fallback is required")
   local safe_log = opts.safe_log or function() end
   local raise_event = opts.raise_event
+  -- function(localised, data): true when finish(data, text) will be called later with the translation.
+  local request_translation = opts.request_translation or function() return false end
 
   local function normalize_notify_level(raw_level)
     local level = string.lower(tostring(raw_level or "info"))
@@ -28,12 +33,12 @@ function M.new(opts)
     end
 
     local message = nil
-    if p.message_localised then
-      message = localised_fallback(p.message_localised)
-    elseif p.message ~= nil then
+    if p.message ~= nil then
       message = tostring(p.message)
     elseif p.text ~= nil then
       message = tostring(p.text)
+    elseif p.message_localised then
+      message = localised_fallback(p.message_localised)
     end
     if not message or message == "" then
       return nil, "notify payload requires message"
@@ -42,18 +47,17 @@ function M.new(opts)
     local function pick_text(...)
       local values = { ... }
       for i = 1, #values do
-        local v = values[i]
-        if v ~= nil then
-          local s = tostring(v)
-          if s ~= "" then
-            return s
-          end
-        end
+        local s = common.text_of(values[i])
+        if s then return s end
       end
       return nil
     end
 
+    local encoded_data, data_error = encode_data(p.data)
+    if data_error then return nil, data_error end
+
     local data = {
+      data = encoded_data and p.data,
       tick = (game and game.tick) or 0,
       source = pick_text(p.source, p.mod, p.producer) or "external",
       severity = normalize_notify_level(p.severity or p.level),
@@ -114,8 +118,24 @@ function M.new(opts)
       parts[#parts + 1] = string.format(',"tags":[%s]', table.concat(tags, ","))
     end
 
+    if data.data then
+      parts[#parts + 1] = ',"data":' .. encode_data(data.data)
+    end
+
     parts[#parts + 1] = "}"
     write_json_line(table.concat(parts, ""))
+  end
+
+  -- Second half of emit, for a localised message as soon as its translation is known (or not coming).
+  local function finish(data, text)
+    if text and text ~= "" then data.message = text end
+    write_notify_telemetry_line(data)
+
+    if raise_event then
+      pcall(function()
+        raise_event(data)
+      end)
+    end
   end
 
   local function emit(payload, origin)
@@ -125,19 +145,14 @@ function M.new(opts)
       return false, err
     end
 
-    write_notify_telemetry_line(data)
-
-    if raise_event then
-      pcall(function()
-        raise_event(data)
-      end)
-    end
-
+    local localised = type(payload) == "table" and payload.message_localised
+    if not (localised and request_translation(localised, data)) then finish(data) end
     return true, nil
   end
 
   return {
-    emit = emit
+    emit = emit,
+    finish = finish
   }
 end
 

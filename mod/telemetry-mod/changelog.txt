@@ -1,4 +1,19 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.4.0
+Date: 2026-12-23
+  Features:
+    - Other mods can declare their custom events for telemetry with a mod-data prototype, without runtime code.
+    - Remote interface: emit for structured custom events, version, and structured data in notify.
+    - Kopernik 0.23.0 and First of His Name 0.7.0 send their events to this mod.
+    - Guide for mod authors and an example mod in the repository.
+  Changes:
+    - New event type custom. Relays from older examples report it as an unknown event, update them together with the mod.
+    - A message_localised in notify is translated by a connected player. When message is given too, it is the text used without a translation.
+  Bugfixes:
+    - UDP output did not send anything in single-player games.
+    - AFK events stopped when the AFK and evolution poll intervals were equal, or after changing or disabling evolution polling from that state.
+    - Control characters such as tabs in texts made invalid JSON.
+---------------------------------------------------------------------------------------------------
 Version: 0.3.0
 Date: 2026-11-04
   Changes:

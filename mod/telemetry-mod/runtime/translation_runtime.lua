@@ -7,6 +7,7 @@ local PREFERRED_TECH_LOCALES = { "en", "pl" }
 local DEFAULT_DEATH_TRANSLATION_TIMEOUT_TICKS = 10 * 60 -- 10 seconds
 local DEFAULT_EVOLUTION_TRANSLATION_TIMEOUT_TICKS = 10 * 60 -- 10 seconds
 local DEFAULT_TECH_TRANSLATION_TIMEOUT_TICKS = 10 * 60 -- 10 seconds
+local DEFAULT_NOTIFY_TRANSLATION_TIMEOUT_TICKS = 10 * 60 -- 10 seconds
 
 local function locale_rank(preferred_locales, loc)
   if not loc then return #preferred_locales + 1 end
@@ -67,7 +68,8 @@ function M.new(opts)
   local handlers = {
     write_death_line = nil,
     write_research_line = nil,
-    emit_threshold = nil
+    emit_threshold = nil,
+    finish_notify = nil
   }
 
   local function get_cache(cache_key, locale, key)
@@ -160,8 +162,34 @@ function M.new(opts)
     end
   end
 
+  local function flush_stale_notify_translations()
+    if not storage.pending_notify_translations then return end
+    for id, meta in pairs(storage.pending_notify_translations) do
+      if game.tick - meta.request_tick > DEFAULT_NOTIFY_TRANSLATION_TIMEOUT_TICKS then
+        storage.pending_notify_translations[id] = nil
+        handlers.finish_notify(meta.data)
+      end
+    end
+  end
+
+  --- True when a connected player translates the message of a notify event; finish_notify gets the result.
+  local function request_notify_translation(localised, data)
+    local _, pending = resolve_localised_or_request(localised, data.force and game.forces[data.force])
+    if not pending then return false end
+    storage.pending_notify_translations = storage.pending_notify_translations or {}
+    storage.pending_notify_translations[pending.id] = { data = data, request_tick = game.tick }
+    return true
+  end
+
   local function on_string_translated(event)
     if not event or not storage then return end
+
+    local notify_meta = storage.pending_notify_translations and storage.pending_notify_translations[event.id]
+    if notify_meta then
+      storage.pending_notify_translations[event.id] = nil
+      handlers.finish_notify(notify_meta.data, event.translated and event.result or nil)
+      return
+    end
 
     if storage.pending_research_translations then
       local meta = storage.pending_research_translations[event.id]
@@ -259,6 +287,8 @@ function M.new(opts)
     flush_stale_death_translations = flush_stale_death_translations,
     flush_stale_research_translations = flush_stale_research_translations,
     flush_stale_evolution_translations = flush_stale_evolution_translations,
+    flush_stale_notify_translations = flush_stale_notify_translations,
+    request_notify_translation = request_notify_translation,
     on_string_translated = on_string_translated
   }
 end

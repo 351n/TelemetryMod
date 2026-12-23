@@ -9,6 +9,7 @@
 ## Data flow and contracts
 
 - The mod emits stable JSON event objects through independently configurable JSONL, UDP and RCON outputs. Preserve event `type` values, fields and the `telemetry_mod` remote interface when changing the runtime; review example consumers for compatibility.
+- `docs/for-mod-authors.md` is the public contract for other mods: the remote interface, `mod-data` declarations read by `runtime/declared_events.lua`. An integration belongs to the mod that owns the events, not here. Never add a dependency on such a mod; it may depend on this one, and a loop stops the game from loading.
 - Persistent state belongs in Factorio's `storage` table. Access it directly rather than caching an alias when `control.lua` loads; respect init, load and configuration-change lifecycle rules.
 - `runtime/telemetry_outputs.lua` owns the bounded event buffer and routes output. JSONL is a rewritten snapshot, not an append-only stream. UDP is local and best-effort. RCON returns a read-only snapshot on request.
 - Discord JSONL and RCON examples compare overlapping snapshots; their initial snapshot is a baseline. Loss of overlap can lose events. UDP has no history. Avoid promising guaranteed delivery.

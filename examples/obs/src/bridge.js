@@ -20,6 +20,15 @@ export function validateConfig(config) {
   }
   const { death, research } = config.actions;
   if (death.enabled && research.enabled && death.scene === research.scene && death.source === research.source) throw new Error('Death and research must use different scene items');
+  if (config.alerts !== undefined && !Array.isArray(config.alerts)) throw new Error('alerts must be an array');
+  const items = new Set([death, research].filter(action => action.enabled).map(action => JSON.stringify([action.scene, action.source])));
+  for (const [index, alert] of (config.alerts ?? []).entries()) {
+    for (const field of ['from', 'event', 'scene', 'source']) if (typeof alert?.[field] !== 'string' || !alert[field].trim()) throw new Error(`alerts[${index}].${field} is required`);
+    if (!Number.isInteger(alert.durationMs) || alert.durationMs < 1 || alert.durationMs > 2147483647) throw new Error(`alerts[${index}].durationMs must be a positive timer duration`);
+    const item = JSON.stringify([alert.scene, alert.source]);
+    if (items.has(item)) throw new Error('Alerts must use different scene items');
+    items.add(item);
+  }
   return config;
 }
 
@@ -82,9 +91,17 @@ export function createBridge({ config, obs, log = console, reconnectMs = 2000 })
   function accept(data) {
     let event;
     try { event = JSON.parse(data.toString('utf8')); } catch { log.error('Invalid JSON datagram'); return; }
-    if (!event || typeof event !== 'object' || Array.isArray(event) || !['afk', 'death', 'research'].includes(event.type)) { log.error('Unknown or invalid telemetry event'); return; }
+    if (!event || typeof event !== 'object' || Array.isArray(event) || !['afk', 'death', 'research', 'notify', 'custom'].includes(event.type)) { log.error('Unknown or invalid telemetry event'); return; }
     if (!connected) return;
     const epoch = connectionEpoch;
+    if (event.type === 'notify' || event.type === 'custom') {
+      const name = event.type === 'custom' ? event.event : event.code;
+      for (const [index, alert] of (config.alerts ?? []).entries()) {
+        if (alert.from !== event.source || alert.event !== name) continue;
+        void enqueue(async () => { if (connected && epoch === connectionEpoch) await showAlert(`alert-${index}`, alert); });
+      }
+      return;
+    }
     const action = config.actions[event.type];
     if (!action.enabled) return;
     if (event.type === 'afk') {

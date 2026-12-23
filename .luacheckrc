@@ -8,5 +8,9 @@ globals = {
   "storage",
   "helpers",
   "log",
-  "rcon"
+  "rcon",
+  "prototypes",
+  "settings",
+  "mods",
+  "data"
 }

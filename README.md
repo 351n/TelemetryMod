@@ -1,6 +1,6 @@
 # TelemetryMod
 
-TelemetryMod exports events from a running Factorio game or server as JSON. Use it to build integrations such as Discord notifications or OBS scene and source controls. It reports player activity, deaths, research, evolution and optional programmable-speaker alerts; other mods can emit notifications through its remote interface.
+TelemetryMod exports events from a running Factorio game or server as JSON. Use it to build integrations such as Discord notifications or OBS scene and source controls. It reports player activity, deaths, research, evolution and optional programmable-speaker alerts; other mods can send [their own events](docs/for-mod-authors.md) with or without runtime code. Kopernik and First of His Name [do so](docs/for-mod-authors.md#mods-that-send-events).
 
 The mod provides three independently configurable outputs:
 
@@ -10,7 +10,7 @@ The mod provides three independently configurable outputs:
 
 ## Requirements and installation
 
-- TelemetryMod **0.3.0** targets Factorio **2.1** and has been tested on 2.1.24. For Factorio **2.0.76–2.0.x**, use version **0.2.0**.
+- TelemetryMod **0.4.0** targets Factorio **2.1** and has been tested on 2.1.28. For Factorio **2.0.76–2.0.x**, use version **0.2.0**.
 - Install the release ZIP in Factorio's `mods` directory and enable it in the game. See the [mod README](mod/telemetry-mod/README.md) for installation, settings and transport details.
 - The integration examples require Node.js **20 or later** and their own dependencies. Discord examples need a webhook; the OBS example needs a local OBS WebSocket server.
 

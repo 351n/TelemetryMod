@@ -88,10 +88,11 @@ function M.new(opts)
     end
   end
 
-  local function record(line, suppress_debug)
+  -- A transient line is only worth its moment: it goes out over UDP and never displaces events in the buffer.
+  local function record(line, suppress_debug, transient)
     suppress_debug = suppress_debug == true
     local cfg = get_config()
-    local needs_buffer = cfg.jsonl_enabled or cfg.rcon_enabled
+    local needs_buffer = not transient and (cfg.jsonl_enabled or cfg.rcon_enabled)
     local buffer = nil
     local jsonl_ok, jsonl_error = true, nil
 
@@ -99,7 +100,7 @@ function M.new(opts)
       buffer = append_to_buffer(line, cfg)
     end
 
-    if cfg.jsonl_enabled then
+    if cfg.jsonl_enabled and not transient then
       if not buffer then
         jsonl_ok, jsonl_error = write_file_safe(cfg.log_file, line .. "\n", true)
       else

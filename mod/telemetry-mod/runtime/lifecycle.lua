@@ -4,8 +4,6 @@ local M = {}
 
 function M.new(opts)
   local handlers = assert(opts.handlers, "handlers is required")
-  local get_afk_interval_ticks = assert(opts.get_afk_interval_ticks, "get_afk_interval_ticks is required")
-  local get_evolution_interval_ticks = assert(opts.get_evolution_interval_ticks, "get_evolution_interval_ticks is required")
   local ensure_runtime_state = assert(opts.ensure_runtime_state, "ensure_runtime_state is required")
   local baseline_init_evolution = assert(opts.baseline_init_evolution, "baseline_init_evolution is required")
   local clear_log_file = assert(opts.clear_log_file, "clear_log_file is required")
@@ -73,8 +71,6 @@ function M.new(opts)
     if handlers.on_entity_settings_pasted then
       script.on_event(defines.events.on_entity_settings_pasted, handlers.on_entity_settings_pasted)
     end
-    script.on_nth_tick(get_afk_interval_ticks(), handlers.afk_poll)
-    script.on_nth_tick(get_evolution_interval_ticks(), handlers.evolution_poll)
     pcall(function() script.on_event(defines.events.on_player_died, handlers.on_player_died) end)
     pcall(function() script.on_event(defines.events.on_research_finished, handlers.on_research_finished) end)
     pcall(function() script.on_event(defines.events.on_string_translated, handlers.on_string_translated) end)
